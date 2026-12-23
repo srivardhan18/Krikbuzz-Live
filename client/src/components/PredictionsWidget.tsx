@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Sparkles, Trophy, ArrowUp, ArrowDown } from "lucide-react";
 import type { Match } from "@/types";
+import { API_URL } from "@/lib/api";
 
 interface PredictionsWidgetProps {
   matchId: string;
@@ -21,7 +22,7 @@ export default function PredictionsWidget({
       try {
         setLoading(true);
         const res = await fetch(
-          `http://localhost:3001/api/matches/${matchId}/predictions`
+          `${API_URL}/api/matches/${matchId}/predictions`
         );
         const data = await res.json();
         if (data.success) {

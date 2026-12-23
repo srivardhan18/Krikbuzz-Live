@@ -1,4 +1,4 @@
-export type { Match } from "../../shared/types";
+export type { Match } from "../../../shared/types";
 export type {
   Innings,
   Batsman,
@@ -10,4 +10,4 @@ export type {
   Prediction,
   User,
   ApiResponse,
-} from "../../shared/types";
+} from "../../../shared/types";

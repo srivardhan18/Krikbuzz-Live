@@ -1,19 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import AuthForm from "@/components/AuthForm";
 
 export default function AuthPage() {
   const router = useRouter();
+  const pathname = usePathname();
   const { isAuthenticated } = useAuth();
   const [mode, setMode] = useState<"login" | "register">("login");
 
   useEffect(() => {
-    const params = router.pathname.split("/").filter(Boolean);
+    const params = (pathname ?? "").split("/").filter(Boolean);
     setMode(params.includes("register") ? "register" : "login");
-  }, [router.pathname]);
+  }, [pathname]);
 
   useEffect(() => {
     if (isAuthenticated) {

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bat, Ball, ArrowUp, ArrowDown, Activity } from "lucide-react";
+import { Trophy, CircleDot, ArrowUp, ArrowDown, Activity } from "lucide-react";
 import type { Match } from "@/types";
+import { API_URL } from "@/lib/api";
 
 interface LiveScoreProps {
   match: Match;
@@ -17,7 +18,7 @@ export default function LiveScore({ match }: LiveScoreProps) {
       try {
         setIsUpdating(true);
         const res = await fetch(
-          `http://localhost:3001/api/matches/${match.id}/score`
+          `${API_URL}/api/matches/${match.id}/score`
         );
         const data = await res.json();
         if (data.success && data.data) {

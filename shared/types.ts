@@ -1,5 +1,3 @@
-import type { Player, MatchStatus, Innings } from "./match-types";
-
 // User types
 export type User = {
   id: string;

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { MessageCircle, Sparkles, Clock, Play } from "lucide-react";
+import { API_URL } from "@/lib/api";
 
 interface CommentaryFeedProps {
   matchId: string;
@@ -19,7 +20,7 @@ export default function CommentaryFeed({ matchId }: CommentaryFeedProps) {
       try {
         setLoading(true);
         const res = await fetch(
-          `http://localhost:3001/api/matches/${matchId}/commentary?limit=50`
+          `${API_URL}/api/matches/${matchId}/commentary?limit=50`
         );
         const data = await res.json();
         if (data.success) {

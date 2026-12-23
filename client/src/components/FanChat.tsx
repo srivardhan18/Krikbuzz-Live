@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import io from "socket.io-client";
 import { Send, User, ShieldCheck } from "lucide-react";
+import { SOCKET_URL } from "@/lib/api";
 
 interface FanChatProps {
   matchId: string;
@@ -18,7 +19,7 @@ export default function FanChat({ matchId, matchTitle }: FanChatProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const socket = io("http://localhost:3001", {
+    const socket = io(SOCKET_URL, {
       transports: ["websocket", "polling"],
     });
 
