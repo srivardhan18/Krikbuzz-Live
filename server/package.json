@@ -8,18 +8,19 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "express": "^4.19.2",
-    "socket.io": "^4.7.5",
-    "redis": "^4.6.13",
-    "pg": "^8.11.3",
-    "dotenv": "^16.4.5",
-    "jsonwebtoken": "^9.0.2",
     "bcrypt": "^5.1.1",
+    "cors": "^2.8.6",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.11.3",
+    "redis": "^4.6.13",
+    "socket.io": "^4.7.5",
     "zod": "^3.23.8"
   },
   "devDependencies": {
-    "nodemon": "^3.1.4",
     "eslint": "^8.57.0",
+    "nodemon": "^3.1.4",
     "prettier": "^3.3.1"
   }
 }
