@@ -11,7 +11,13 @@ class MatchService {
       url: process.env.REDIS_URL || "redis://localhost:6379",
     });
 
-    this.redis.connect().catch(console.error);
+    this.redis.on("error", (err) => {
+      console.error("Redis connection error:", err);
+    });
+
+    this.redis.connect().catch((err) => {
+      console.error("Redis connection failed:", err);
+    });
   }
 
   async getMatch(matchId) {
@@ -62,8 +68,7 @@ class MatchService {
       await this.redis.set(
         `match:${matchId}`,
         JSON.stringify(result.rows[0]),
-        "EX",
-        300
+        { EX: 300 }
       );
     }
 
