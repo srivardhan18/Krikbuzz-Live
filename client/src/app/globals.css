@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --cricket-green: 150 60% 30%;
+    --cricket-light: 150 60% 94%;
+  }
+
+  body {
+    @apply bg-white text-cricket-dark antialiased;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  }
+}
+
+@layer components {
+  .cricket-card {
+    @apply bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden;
+  }
+
+  .cricket-button {
+    @apply inline-flex items-center justify-center rounded-lg bg-cricket-green px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-cricket-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cricket-green focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 transition-all;
+  }
+
+  .cricket-button-secondary {
+    @apply inline-flex items-center justify-center rounded-lg bg-white px-6 py-2.5 text-sm font-semibold text-cricket-dark border border-gray-300 shadow-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cricket-green focus-visible:ring-offset-2 transition-all;
+  }
+
+  .score-badge {
+    @apply inline-flex items-center rounded-full bg-cricket-light px-3 py-1 text-xs font-bold text-cricket-green uppercase tracking-wide;
+  }
+
+  .match-chip {
+    @apply inline-flex items-center rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700;
+  }
+
+  .commentary-bubble {
+    @apply rounded-lg px-4 py-2.5 text-sm border-b border-gray-100 last:border-0;
+  }
+
+  .chat-message {
+    @apply rounded-lg p-3 text-sm border border-gray-200 mb-2;
+  }
+
+  .chat-message-own {
+    @apply chat-message bg-blue-50 border-blue-100 ml-auto max-w-[80%] rounded-tl-none;
+  }
+
+  .chat-message-other {
+    @apply chat-message bg-gray-50 border-gray-100 mr-auto max-w-[80%] rounded-tr-none;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
