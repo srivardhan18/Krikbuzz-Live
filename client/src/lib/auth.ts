@@ -1,4 +1,4 @@
-import { API_URL } from "./api";
+import { requestJson } from "./api";
 
 export interface User {
   id: string;
@@ -6,24 +6,39 @@ export interface User {
   email: string;
   avatar?: string;
   createdAt: string;
-  preferences?: any;
+  preferences?: {
+    favoriteTeams?: string[];
+    notificationPreferences?: {
+      matchUpdates?: boolean;
+      chatMessages?: boolean;
+      predictions?: boolean;
+    };
+    theme?: "light" | "dark" | "system";
+  };
 }
 
 export interface AuthState {
   user: User | null;
-  token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
 }
 
+interface AuthResponse {
+  success: boolean;
+  data: { user: User };
+}
+
+interface SessionResponse {
+  success: boolean;
+  data: { user: User | null };
+}
+
 class AuthClient {
-  private token: string | null = null;
   private user: User | null = null;
 
   constructor() {
-    // Load from localStorage on init
     if (typeof window !== "undefined") {
-      this.token = localStorage.getItem("krikbuzz_token");
+      localStorage.removeItem("krikbuzz_token");
       const storedUser = localStorage.getItem("krikbuzz_user");
       if (storedUser) {
         try {
@@ -35,107 +50,79 @@ class AuthClient {
     }
   }
 
-  getToken(): string | null {
-    return this.token;
-  }
-
   getUser(): User | null {
     return this.user;
   }
 
   isAuthenticated(): boolean {
-    return !!this.token && !!this.user;
+    return !!this.user;
   }
 
   async register(data: { name: string; email: string; password: string }) {
-    const res = await fetch(`${API_URL}/api/auth/register`, {
+    const result = await requestJson<AuthResponse>("/api/auth/register", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || "Registration failed");
-    }
-    this.setSession(json.data.user, json.data.token);
-    return json.data;
+    this.setUser(result.data.user);
+    return result.data;
   }
 
   async login(email: string, password: string) {
-    const res = await fetch(`${API_URL}/api/auth/login`, {
+    const result = await requestJson<AuthResponse>("/api/auth/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || "Login failed");
-    }
-    this.setSession(json.data.user, json.data.token);
-    return json.data;
+    this.setUser(result.data.user);
+    return result.data;
   }
 
   async logout() {
-    this.token = null;
-    this.user = null;
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("krikbuzz_token");
-      localStorage.removeItem("krikbuzz_user");
+    try {
+      await requestJson<{ success: boolean }>("/api/auth/logout", { method: "POST" });
+    } finally {
+      this.setUser(null);
     }
   }
 
-  private setSession(user: User, token: string) {
-    this.token = token;
+  async requestPasswordReset(email: string) {
+    return requestJson<{ success: boolean; message: string }>("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    });
+  }
+
+  async resetPassword(token: string, password: string) {
+    return requestJson<{ success: boolean; message: string }>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, password }),
+    });
+  }
+
+  private setUser(user: User | null) {
     this.user = user;
     if (typeof window !== "undefined") {
-      localStorage.setItem("krikbuzz_token", token);
-      localStorage.setItem("krikbuzz_user", JSON.stringify(user));
+      if (user) {
+        localStorage.setItem("krikbuzz_user", JSON.stringify(user));
+      } else {
+        localStorage.removeItem("krikbuzz_user");
+      }
     }
   }
 
   async fetchUser() {
-    if (!this.token) return null;
-    const res = await fetch(`${API_URL}/api/auth/me`, {
-      headers: { Authorization: `Bearer ${this.token}` },
-    });
-    if (!res.ok) {
-      this.logout();
-      return null;
-    }
-    const json = await res.json();
-    if (json.success) {
-      this.user = json.data.user;
-      if (typeof window !== "undefined") {
-        localStorage.setItem("krikbuzz_user", JSON.stringify(this.user));
-      }
-      return this.user;
-    }
-    return null;
+    const result = await requestJson<SessionResponse>("/api/auth/session");
+    this.setUser(result.data.user);
+    return this.user;
   }
 
-  async updatePreferences(preferences: any) {
-    if (!this.token) throw new Error("Not authenticated");
-    const res = await fetch(`${API_URL}/api/auth/preferences`, {
+  async updatePreferences(preferences: NonNullable<User["preferences"]>) {
+    if (!this.user) throw new Error("Not authenticated");
+    const result = await requestJson<AuthResponse>("/api/auth/preferences", {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${this.token}`,
-      },
       body: JSON.stringify(preferences),
     });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      throw new Error(json.error || "Failed to update preferences");
-    }
-    return json.data;
-  }
-
-  authHeaders(): HeadersInit {
-    const headers: HeadersInit = { "Content-Type": "application/json" };
-    if (this.token) {
-      (headers as any)["Authorization"] = `Bearer ${this.token}`;
-    }
-    return headers;
+    this.setUser(result.data.user);
+    return result.data.user;
   }
 }
 

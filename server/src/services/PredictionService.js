@@ -1,4 +1,5 @@
 const { Pool } = require("pg");
+const { mapPrediction } = require("../utils/serializers");
 
 class PredictionService {
   constructor() {
@@ -14,7 +15,7 @@ class PredictionService {
        RETURNING *`,
       [data.matchId, data.userId, data.type, data.prediction, data.confidence]
     );
-    return result.rows[0];
+    return mapPrediction(result.rows[0]);
   }
 
   async getPredictions(matchId) {
@@ -22,7 +23,7 @@ class PredictionService {
       `SELECT * FROM predictions WHERE match_id = $1 ORDER BY created_at DESC`,
       [matchId]
     );
-    return result.rows;
+    return result.rows.map(mapPrediction);
   }
 
   async getPredictionSummary(matchId) {

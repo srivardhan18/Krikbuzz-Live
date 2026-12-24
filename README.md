@@ -1,14 +1,15 @@
 # Krikbuzz Live
 
-A real-time cricket match centre built for Indian fans. Scores update in under a second for everyone, fans who lose network can catch up without missing a ball, and the app feels alive with commentary, predictions, and chat.
+A cricket match centre built for Indian fans, with genuine current scores from CricketData, community chat, predictions, and saved preferences.
 
 ## Features
 
-- **Live Score Dashboard** — Real-time score updates via WebSocket (sub-second latency)
+- **Live Score Dashboard** — Current matches and score summaries from CricketData, refreshed every three minutes
 - **Ball-by-ball Commentary** — Live commentary feed with AI predictions and analysis
 - **Fan Chat** — Real-time chat room per match with presence indicators
 - **AI Match Predictions** — Claude-powered match predictions with confidence scores
-- **Network Resilience** — Auto state sync on reconnection so fans never miss a ball
+- **Session-backed Accounts** — Registration, sign-in, sign-out, saved preferences, and password reset
+- **Network Recovery** — Match and chat sockets reconnect and reload the latest available state
 - **Scorecard** — Full batting and bowling breakdown with extras
 
 ## Tech Stack
@@ -21,6 +22,7 @@ A real-time cricket match centre built for Indian fans. Scores update in under a
 | Backend | Node.js, Express |
 | Database | PostgreSQL |
 | Cache | Redis |
+| Live scores | CricketData API |
 | AI | Claude (Anthropic API) |
 
 ## Project Structure
@@ -63,7 +65,10 @@ Krikbuzz Live/
 - Node.js 20+
 - PostgreSQL 15+
 - Redis 7+
-- Anthropic API key (for AI predictions)
+- PostgreSQL user/database and a private JWT signing secret (at least 32 characters)
+- CricketData API key for genuine current matches ([free account signup](https://cricketdata.org/))
+- Anthropic API key (optional; enables generated match insights)
+- Resend API key and verified sender address (optional; enables password reset email)
 
 ### Option 1: Docker (Recommended)
 
@@ -71,9 +76,10 @@ Krikbuzz Live/
 # Clone and enter the project
 cd "Krikbuzz Live"
 
-# Copy environment variables
-cp server/.env.example server/.env
-# Edit server/.env and add your ANTHROPIC_API_KEY
+# Create the Compose environment file. Set private random POSTGRES_PASSWORD and JWT_SECRET values.
+Copy-Item server/.env.example .env
+# Edit .env and replace both required placeholders; set CRICKETDATA_API_KEY for genuine live scores.
+# AI and password-reset email credentials are optional.
 
 # Start all services
 docker-compose up --build
@@ -97,8 +103,12 @@ psql -d krikbuzz -f server/src/storage/schema.sql
 #### Backend
 ```bash
 cd server
-cp .env.example .env
-# Edit .env with your database URL and API keys
+Copy-Item .env.example .env
+# Set DATABASE_URL and JWT_SECRET (a random secret of at least 32 characters).
+# Set CRICKETDATA_API_KEY to load real current matches; the provider key stays on the server.
+# Set RESEND_API_KEY and EMAIL_FROM to enable password reset email.
+# Set ANTHROPIC_API_KEY to enable generated match insights.
+# Set COOKIE_SECURE=true when serving over HTTPS in production.
 npm install
 npm run dev
 ```
@@ -114,6 +124,20 @@ Then open http://localhost:3000
 
 ## API Endpoints
 
+Authentication endpoints use an HTTP-only session cookie:
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/auth/register` | Create an account and sign in |
+| POST | `/api/auth/login` | Sign in |
+| POST | `/api/auth/logout` | Clear the session |
+| GET | `/api/auth/me` | Get the current account |
+| PATCH | `/api/auth/preferences` | Save account preferences |
+| POST | `/api/auth/forgot-password` | Email a one-hour reset link (requires Resend configuration) |
+| POST | `/api/auth/reset-password` | Set a new password with a valid reset token |
+
+Other endpoints:
+
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/api/matches` | List all matches |
@@ -128,6 +152,7 @@ Then open http://localhost:3000
 | GET | `/api/predictions/:matchId` | Get predictions |
 | POST | `/api/predictions/:matchId` | Save a prediction |
 | GET | `/api/predictions/:matchId/summary` | Get prediction summary |
+| GET | `/api/predictions/:matchId/ai` | Generate a match insight (requires `ANTHROPIC_API_KEY`) |
 | GET | `/health` | Health check |
 
 ## WebSocket Events
@@ -148,22 +173,23 @@ Then open http://localhost:3000
 
 ## Network Resilience
 
-Krikbuzz Live handles spotty connections gracefully:
-
-1. When a fan loses network, the client buffers messages locally
-2. On reconnection, the client rejoins match rooms and requests current state
-3. Missed commentary and chat messages are replayed
-4. Score updates resume automatically via WebSocket
+The client reconnects to match and chat Socket.IO namespaces. Match state is requested again after reconnect, chat history is loaded from PostgreSQL, and commentary is refreshed from the API. Offline messages are not queued for later delivery.
 
 ## AI Predictions
 
-The app integrates with Claude (Anthropic) to generate match predictions:
+When `ANTHROPIC_API_KEY` is configured, the server can generate a short match insight from the current score and match details. No fixed/sample text is presented as an AI response. Without a configured key, the UI explains that AI insights are unavailable; community predictions remain available.
 
-- Match result predictions with confidence scores
-- Top scorer and highest wicket-taker predictions
-- Real-time updates as the match progresses
+Community predictions are stored in PostgreSQL and can be filtered by match.
 
-Set `ANTHROPIC_API_KEY` in your server `.env` to enable AI features.
+Password reset emails use the Resend API. Configure both `RESEND_API_KEY` and `EMAIL_FROM` with a verified sender to enable the flow. Until configured, reset requests return an explicit service-configuration error.
+
+## Live Match Data
+
+The app fetches current matches and score summaries from CricketData's `currentMatches` API. Create a free API key at [cricketdata.org](https://cricketdata.org/) and set `CRICKETDATA_API_KEY` in `server/.env` (or the root Compose `.env`). The key is used only by the backend. Responses are cached for three minutes to respect provider request limits. New databases are not seeded with old sample scores; without a key the dashboard explains how to configure the live feed.
+
+## Validation
+
+Run the client checks with `cd client; npm run lint; npm run build`. Run backend checks with `cd server; npm run lint; npm test`. PostgreSQL must be reachable and initialized for full account-persistence and match/chat integration testing. On a new Docker volume, Compose applies `server/src/storage/schema.sql` automatically; when reusing an existing volume, the server applies the authentication-column and reset-token-table migration on startup.
 
 ## License
 

@@ -26,9 +26,9 @@ export type Innings = {
   balls: number;
   score: number;
   wickets: number;
-  batsmen: Batsman[];
-  bowlers: Bowler[];
-  extras: Extras;
+  batsmen?: Batsman[];
+  bowlers?: Bowler[];
+  extras?: Extras;
 };
 
 export type Extras = {

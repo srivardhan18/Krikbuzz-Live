@@ -1,14 +1,26 @@
 -- Krikbuzz Live Database Schema
 -- Run this against your PostgreSQL database
 
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 -- Users table
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name VARCHAR(255) NOT NULL,
   email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash TEXT,
   avatar TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   preferences JSONB DEFAULT '{}'
+);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 -- Matches table
@@ -64,47 +76,3 @@ CREATE INDEX IF NOT EXISTS idx_matches_status ON matches(status);
 CREATE INDEX IF NOT EXISTS idx_commentary_match_id ON commentary(match_id);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_match_id ON chat_messages(match_id);
 CREATE INDEX IF NOT EXISTS idx_predictions_match_id ON predictions(match_id);
-
--- Insert sample matches
-INSERT INTO matches (status, tournament, team1, team2, venue, start_time, current_innings, scorecard)
-VALUES
-  ('in_progress', 'IPL 2025', 'Mumbai Indians', 'Chennai Super Kings', 'Wankhede Stadium, Mumbai', NOW() - INTERVAL '2 hours', '1st', '{
-    "overs": 14,
-    "balls": 3,
-    "score": 128,
-    "wickets": 3,
-    "extras": { "wides": 2, "noBalls": 0, "byes": 1, "legByes": 2, "penaltyRuns": 0 },
-    "batsmen": [
-      { "name": "Rohit Sharma", "status": "not_out", "runs": 56, "ballsFaced": 38, "fours": 7, "sixes": 2, "strikeRate": 147.37 },
-      { "name": "Hardik Pandya", "status": "not_out", "runs": 34, "ballsFaced": 24, "fours": 4, "sixes": 1, "strikeRate": 141.67 }
-    ],
-    "bowlers": [
-      { "name": "Deepak Chahar", "overs": 4, "maidens": 0, "runsConceded": 42, "wickets": 1, "economy": 10.50 },
-      { "name": "Ravindra Jadeja", "overs": 4, "maidens": 0, "runsConceded": 38, "wickets": 1, "economy": 9.50 }
-    ]
-  }'),
-  ('not_started', 'IPL 2025', 'Royal Challengers Bengaluru', 'Kolkata Knight Riders', 'M. Chinnaswamy Stadium, Bengaluru', NOW() + INTERVAL '4 hours', NULL, NULL),
-  ('completed', 'IPL 2025', 'Sunrisers Hyderabad', 'Rajasthan Royals', 'Rajiv Gandhi International Stadium, Hyderabad', NOW() - INTERVAL '6 hours', '2nd', '{
-    "overs": 20,
-    "balls": 0,
-    "score": 189,
-    "wickets": 5,
-    "extras": { "wides": 1, "noBalls": 0, "byes": 3, "legByes": 0, "penaltyRuns": 0 },
-    "batsmen": [
-      { "name": "Heinrich Klaasen", "status": "not_out", "runs": 74, "ballsFaced": 45, "fours": 6, "sixes": 3, "strikeRate": 164.44 },
-      { "name": "Abhishek Sharma", "status": "out", "runs": 48, "ballsFaced": 32, "fours": 5, "sixes": 2, "strikeRate": 150.00 }
-    ],
-    "bowlers": [
-      { "name": "Sandeep Sharma", "overs": 4, "maidens": 0, "runsConceded": 39, "wickets": 2, "economy": 9.75 },
-      { "name": "Trent Boult", "overs": 4, "maidens": 0, "runsConceded": 45, "wickets": 1, "economy": 11.25 }
-    ],
-    "winner": "Sunrisers Hyderabad",
-    "man_of_the_match": "Heinrich Klaasen"
-  }');
-
--- Insert sample commentary
-INSERT INTO commentary (match_id, speaker, text, type)
-SELECT id, 'commentator', 'Rohit Sharma takes a single to fine leg! Good running between the wickets.', 'commentary' FROM matches WHERE team1 = 'Mumbai Indians' AND team2 = 'Chennai Super Kings' LIMIT 1;
-
-INSERT INTO commentary (match_id, speaker, text, type)
-SELECT id, 'commentator', 'Chahar bowls a good length delivery, Pandya defends it back to the bowler.', 'commentary' FROM matches WHERE team1 = 'Mumbai Indians' AND team2 = 'Chennai Super Kings' LIMIT 1;

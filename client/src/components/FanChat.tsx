@@ -1,46 +1,55 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
-import io from "socket.io-client";
-import { Send, User, ShieldCheck } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { io, type Socket } from "socket.io-client";
+import { Send, UserRound, ShieldCheck } from "lucide-react";
 import { SOCKET_URL } from "@/lib/api";
+import { useAuth } from "@/components/AuthProvider";
 
 interface FanChatProps {
   matchId: string;
   matchTitle: string;
 }
 
+interface ChatMessage {
+  id: string;
+  username: string;
+  message: string;
+  created_at: string;
+}
+
 export default function FanChat({ matchId, matchTitle }: FanChatProps) {
-  const [messages, setMessages] = useState<Array<any>>([]);
+  const { user } = useAuth();
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
-  const [username, setUsername] = useState("");
   const [connected, setConnected] = useState(false);
-  const socketRef = useRef<any>(null);
+  const [sendError, setSendError] = useState("");
+  const socketRef = useRef<Socket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const socket = io(SOCKET_URL, {
+    const socket = io(`${SOCKET_URL}/chat`, {
       transports: ["websocket", "polling"],
+      withCredentials: true,
     });
-
     socketRef.current = socket;
 
-    socket.on("connect", () => setConnected(true));
+    socket.on("connect", () => {
+      setConnected(true);
+      socket.emit("join_chat_room", matchId);
+    });
     socket.on("disconnect", () => setConnected(false));
-
-    // Join chat room for this match
-    socket.emit("join_chat_room", matchId);
-
-    socket.on("chat_history", (data) => {
-      setMessages(data || []);
+    socket.on("connect_error", () => setConnected(false));
+    socket.on("chat_history", (history: ChatMessage[]) => setMessages(history || []));
+    socket.on("new_message", (message: ChatMessage) => {
+      setMessages((current) => [...current, message].slice(-100));
     });
-
-    socket.on("new_message", (message) => {
-      setMessages((prev) => [...prev, message]);
-    });
+    socket.on("chat_error", (message: string) => setSendError(message));
 
     return () => {
       socket.disconnect();
+      socketRef.current = null;
+      setConnected(false);
     };
   }, [matchId]);
 
@@ -48,102 +57,72 @@ export default function FanChat({ matchId, matchTitle }: FanChatProps) {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const handleSend = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || !username.trim() || !socketRef.current) return;
-
-    const message = {
-      matchId,
-      userId: "user_" + Math.random().toString(36).substr(2, 9),
-      username,
-      message: input,
-    };
-
-    socketRef.current.emit("send_message", message);
+  function handleSend(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const message = input.trim();
+    if (!message || !connected || !socketRef.current || !user) return;
+    setSendError("");
+    socketRef.current.emit("send_message", { matchId, message });
     setInput("");
-  };
+  }
 
   return (
-    <div className="cricket-card flex flex-col h-[500px]">
-      <div className="p-4 border-b border-gray-100">
-        <div className="flex items-center justify-between">
+    <div className="cricket-card flex h-[500px] flex-col">
+      <div className="border-b border-gray-100 p-4">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <div
-              className={`w-2 h-2 rounded-full ${connected ? "bg-green-500" : "bg-gray-400"}`}
-            ></div>
-            <h2 className="text-lg font-bold text-cricket-dark flex items-center gap-2">
-              <User className="w-5 h-5 text-cricket-green" />
+            <span className={`h-2 w-2 rounded-full ${connected ? "bg-green-500" : "bg-gray-400"}`} />
+            <h2 className="flex items-center gap-2 text-lg font-bold text-cricket-dark">
+              <UserRound className="h-5 w-5 text-cricket-green" />
               Fan Chat
             </h2>
           </div>
-          <p className="text-xs text-gray-500">{matchTitle}</p>
+          <p className="truncate text-xs text-gray-500">{matchTitle}</p>
         </div>
-        <div className="flex items-center gap-2 mt-2">
-          <ShieldCheck className="w-3 h-3 text-green-500" />
-          <span className="text-xs text-gray-500">
-            {connected ? "Connected" : "Disconnected"}
-          </span>
+        <div className="mt-2 flex items-center gap-2">
+          <ShieldCheck className="h-3 w-3 text-green-500" />
+          <span className="text-xs text-gray-500">{connected ? "Connected" : "Connecting…"}</span>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-2">
+      <div aria-live="polite" className="flex-1 space-y-2 overflow-y-auto p-4">
         {messages.length === 0 ? (
-          <div className="text-center text-gray-400 text-sm py-8">
-            Be the first to cheer!
-          </div>
+          <div className="py-8 text-center text-sm text-gray-400">Be the first to cheer!</div>
         ) : (
-          messages.map((msg, i) => (
-            <div
-              key={i}
-              className={`chat-message ${
-                msg.username === username ? "chat-message-own" : "chat-message-other"
-              }`}
-            >
-              <div className="flex items-center gap-1 mb-1">
-                <span className="text-[10px] font-bold text-gray-600">
-                  {msg.username}
-                </span>
+          messages.map((message, index) => (
+            <div key={message.id || `${message.created_at}-${index}`} className={`chat-message ${message.username === user?.name ? "chat-message-own" : "chat-message-other"}`}>
+              <div className="mb-1 flex items-center gap-1">
+                <span className="text-[10px] font-bold text-gray-600">{message.username}</span>
                 <span className="text-[10px] text-gray-400">
-                  {new Date(msg.created_at || Date.now()).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                  {new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                 </span>
               </div>
-              <p className="text-sm text-gray-800">{msg.message}</p>
+              <p className="break-words text-sm text-gray-800">{message.message}</p>
             </div>
           ))
         )}
         <div ref={messagesEndRef} />
       </div>
 
-      <div className="p-3 border-t border-gray-100 bg-gray-50">
+      <form onSubmit={handleSend} className="border-t border-gray-100 bg-gray-50 p-3">
+        {sendError && <p role="alert" className="mb-2 text-xs text-red-700">{sendError}</p>}
         <div className="flex items-center gap-2">
+          <span className="max-w-24 truncate rounded-lg bg-white px-2 py-2 text-xs font-medium text-gray-600" title={user?.name}>{user?.name}</span>
           <input
             type="text"
-            placeholder="Your name"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            className="w-20 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-cricket-green focus:outline-none"
-          />
-          <input
-            type="text"
-            placeholder="Say something..."
+            aria-label="Chat message"
+            placeholder={connected ? "Say something…" : "Reconnecting…"}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyPress={(e) => e.key === "Enter" && handleSend(e)}
-            className="flex-1 px-4 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-cricket-green focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-            disabled={!username || !connected}
+            onChange={(event) => setInput(event.target.value)}
+            maxLength={500}
+            className="min-w-0 flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-cricket-green disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={!connected}
           />
-          <button
-            onClick={handleSend}
-            disabled={!input.trim() || !username || !connected || !socketRef.current}
-            className="cricket-button px-3"
-          >
-            <Send className="w-4 h-4" />
+          <button type="submit" aria-label="Send message" disabled={!input.trim() || !connected} className="cricket-button px-3">
+            <Send className="h-4 w-4" />
           </button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

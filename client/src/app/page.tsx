@@ -1,16 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trophy, Heart, Clock, Menu, User, X } from "lucide-react";
+import { Activity, Trophy, Menu, User, X, RefreshCw } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import DemoMatchDetails from "@/components/DemoMatchDetails";
 import LiveScore from "@/components/LiveScore";
 import Scoreboard from "@/components/Scoreboard";
 import CommentaryFeed from "@/components/CommentaryFeed";
 import FanChat from "@/components/FanChat";
 import PredictionsWidget from "@/components/PredictionsWidget";
-import type { Match } from "@/types";
-import { API_URL } from "@/lib/api";
+import type { Innings, Match } from "@/types";
+import { requestJson } from "@/lib/api";
+import { DEMO_RESULTS } from "@/lib/demoMatches";
+
+const LIVE_MATCH_REFRESH_INTERVAL = 3 * 60 * 1000;
 
 export default function Home() {
   const router = useRouter();
@@ -19,25 +23,78 @@ export default function Home() {
   const [activeMatch, setActiveMatch] = useState<Match | null>(null);
   const [loading, setLoading] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [matchesError, setMatchesError] = useState("");
+  const [reloadMatches, setReloadMatches] = useState(0);
+  const [liveFeedConfigured, setLiveFeedConfigured] = useState<boolean | null>(null);
+  const [refreshingMatches, setRefreshingMatches] = useState(false);
+  const [showDemoResults, setShowDemoResults] = useState(false);
+  const [selectedDemoResultId, setSelectedDemoResultId] = useState<string | null>(null);
+  const hasLoadedMatches = useRef(false);
 
   useEffect(() => {
+    if (isLoading) return;
     if (!isAuthenticated && !isLoading) {
-      router.push("/auth/login");
+      router.replace("/auth/login");
       return;
     }
-    fetch(`${API_URL}/api/matches?status=in_progress`)
-      .then((r) => r.json())
-      .then((data) => {
-        setMatches(data.data || []);
-        if (data.data && data.data.length > 0) {
-          setActiveMatch(data.data[0]);
-        }
-        setLoading(false);
+    let active = true;
+    setLoading(!hasLoadedMatches.current);
+    if (hasLoadedMatches.current) setRefreshingMatches(true);
+    setMatchesError("");
+    requestJson<{ success: boolean; data: Match[]; liveFeedConfigured?: boolean }>("/api/matches?status=in_progress")
+      .then((result) => {
+        if (!active) return;
+        const liveMatches = result.data || [];
+        setMatches(liveMatches);
+        setLiveFeedConfigured(result.liveFeedConfigured ?? liveMatches.length > 0);
+        setActiveMatch((current) =>
+          current && liveMatches.some((match) => match.id === current.id)
+            ? liveMatches.find((match) => match.id === current.id) || null
+            : liveMatches[0] || null
+        );
       })
-      .catch(() => {
-        setLoading(false);
+      .catch((error) => {
+        if (active) setMatchesError(error instanceof Error ? error.message : "Unable to load live matches");
+      })
+      .finally(() => {
+        if (active) {
+          hasLoadedMatches.current = true;
+          setLoading(false);
+          setRefreshingMatches(false);
+        }
       });
-  }, [isAuthenticated, isLoading, router]);
+    return () => { active = false; };
+  }, [isAuthenticated, isLoading, reloadMatches, router]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !liveFeedConfigured) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setReloadMatches((current) => current + 1);
+      }
+    }, LIVE_MATCH_REFRESH_INTERVAL);
+    return () => window.clearInterval(interval);
+  }, [isAuthenticated, liveFeedConfigured]);
+
+  async function handleSignOut() {
+    try {
+      await logout();
+    } catch (error) {
+      console.error("Sign-out request failed:", error);
+    } finally {
+      router.replace("/auth/login");
+    }
+  }
+
+  function refreshMatches() {
+    setShowDemoResults(true);
+    setRefreshingMatches(true);
+    setReloadMatches((current) => current + 1);
+  }
+
+  const updateActiveScorecard = useCallback((scorecard: Innings) => {
+    setActiveMatch((current) => current ? { ...current, scorecard } : current);
+  }, []);
 
   if (loading) {
     return (
@@ -59,6 +116,7 @@ export default function Home() {
         <div className="px-4 py-3 flex items-center justify-between">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
             className="text-gray-600 hover:text-cricket-green"
           >
             <Menu className="w-6 h-6" />
@@ -72,7 +130,7 @@ export default function Home() {
           <div className="flex items-center gap-2">
             {user ? (
               <button
-                onClick={logout}
+                onClick={handleSignOut}
                 className="text-xs font-medium text-red-600 hover:text-red-500"
               >
                 Sign Out
@@ -103,10 +161,7 @@ export default function Home() {
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <div className="hidden lg:flex items-center gap-2 px-4 py-1.5 bg-gray-50 rounded-full border border-gray-200">
-                <Heart className="w-4 h-4 text-cricket-green fill-current" />
-                <span className="text-sm font-semibold text-cricket-dark">India Watching</span>
-              </div>
+              <span className="hidden lg:inline text-sm font-medium text-gray-500">Live cricket, together</span>
               {user ? (
                 <>
                   <button
@@ -116,7 +171,7 @@ export default function Home() {
                     <User className="w-4 h-4 mr-2" />
                     {user.name}
                   </button>
-                  <button onClick={logout} className="cricket-button-secondary">
+                  <button onClick={handleSignOut} className="cricket-button-secondary">
                     Sign Out
                   </button>
                 </>
@@ -151,7 +206,7 @@ export default function Home() {
             </button>
             {user ? (
               <button
-                onClick={() => { setMobileMenuOpen(false); logout(); }}
+                onClick={() => { setMobileMenuOpen(false); void handleSignOut(); }}
                 className="w-full text-left py-3 text-lg font-semibold text-red-600"
               >
                 Sign Out
@@ -192,8 +247,8 @@ export default function Home() {
               Live Matches
             </h2>
             <div className="flex items-center gap-2 text-xs text-gray-500">
-              <Clock className="w-3 h-3" />
-              <span id="live-clock">--:--</span>
+              <Activity className="w-3 h-3" />
+              <span>{liveFeedConfigured ? "Refreshes every 3 minutes" : "Live feed not connected"}</span>
             </div>
           </div>
           <div className="overflow-x-auto px-4 py-3 space-x-3">
@@ -218,18 +273,104 @@ export default function Home() {
                 </button>
               ))
             ) : (
-              <div className="text-center py-4 text-gray-500 text-sm">
-                No live matches at the moment. Check back soon!
+              <div className="flex w-full items-center justify-between gap-4 py-4 text-sm">
+                <p className={matchesError ? "text-red-700" : "text-gray-500"}>
+                  {matchesError || (liveFeedConfigured === false
+                    ? "Connect a CricketData API key in server/.env to load genuine live matches."
+                    : "No live matches at the moment. Check back soon!")}
+                </p>
+                {(matchesError || liveFeedConfigured === false) && (
+                  <button
+                    type="button"
+                    onClick={refreshMatches}
+                    disabled={refreshingMatches}
+                    className="inline-flex shrink-0 items-center gap-2 font-semibold text-cricket-green hover:underline disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {refreshingMatches && <RefreshCw className="h-4 w-4 animate-spin" />}
+                    {refreshingMatches ? "Refreshing..." : "Try again"}
+                  </button>
+                )}
               </div>
             )}
           </div>
         </div>
 
+        {showDemoResults && liveFeedConfigured === false && matches.length === 0 && (
+          <section aria-live="polite" className="mb-6">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-cricket-dark">Completed matches</h2>
+              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                Historical demo scores · Not live
+              </span>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              {DEMO_RESULTS.map((result) => (
+                <article key={result.id} className="cricket-card p-5">
+                  <button
+                    type="button"
+                    aria-expanded={selectedDemoResultId === result.id}
+                    aria-controls={`demo-match-details-${result.id}`}
+                    onClick={() => setSelectedDemoResultId((current) => current === result.id ? null : result.id)}
+                    className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cricket-green focus-visible:ring-offset-2"
+                  >
+                    <div className="mb-4 flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-cricket-green">{result.competition}</p>
+                        <p className="mt-1 text-xs text-gray-500">{result.date} · {result.venue}</p>
+                      </div>
+                      <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-bold uppercase text-gray-600">
+                        Demo
+                      </span>
+                    </div>
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="font-semibold text-gray-800">{result.team1}</span>
+                        <span className="shrink-0 font-bold text-cricket-dark">{result.score1}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="font-semibold text-gray-800">{result.team2}</span>
+                        <span className="shrink-0 font-bold text-cricket-dark">{result.score2}</span>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
+                      <span className="text-sm font-semibold text-cricket-green">{result.result}</span>
+                      <span className="shrink-0 text-xs font-semibold text-cricket-green">
+                        {selectedDemoResultId === result.id ? "Hide scorecard" : "View full scorecard"}
+                      </span>
+                    </div>
+                  </button>
+                </article>
+              ))}
+            </div>
+            {DEMO_RESULTS.map((result) => (
+              <div
+                key={`details-${result.id}`}
+                id={`demo-match-details-${result.id}`}
+                hidden={selectedDemoResultId !== result.id}
+              >
+                {selectedDemoResultId === result.id && <DemoMatchDetails match={result} />}
+              </div>
+            ))}
+            <p className="mt-2 text-xs text-gray-500">
+              These completed-score examples are historical previews. Connect the CricketData API key for current match data.
+            </p>
+          </section>
+        )}
+
+        {matchesError && matches.length > 0 && (
+          <div role="alert" className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <span>{matchesError}</span>
+            <button type="button" onClick={() => setReloadMatches((current) => current + 1)} className="shrink-0 font-semibold hover:underline">
+              Retry
+            </button>
+          </div>
+        )}
+
         {activeMatch && (
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
             {/* Left column: Live score and scoreboard */}
             <div className="lg:col-span-2 space-y-6">
-              <LiveScore match={activeMatch} />
+              <LiveScore match={activeMatch} onScorecardChange={updateActiveScorecard} />
               <Scoreboard match={activeMatch} />
             </div>
 
@@ -246,7 +387,7 @@ export default function Home() {
       <footer className="bg-white border-t border-gray-200 mt-auto py-6">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <p className="text-center text-xs text-gray-400">
-            Krikbuzz Live &bull; Scores update in under a second &bull;
+            Krikbuzz Live &bull; Live scores refresh every three minutes when connected &bull;
             Built for cricket fans
           </p>
         </div>

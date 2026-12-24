@@ -1,5 +1,6 @@
 const express = require("express");
 const ChatService = require("../services/ChatService");
+const { requireAuth } = require("../middleware/auth");
 
 const router = express.Router();
 const chatService = new ChatService();
@@ -20,9 +21,13 @@ router.get("/messages", async (req, res) => {
   }
 });
 
-router.post("/messages", async (req, res) => {
+router.post("/messages", requireAuth, async (req, res) => {
   try {
-    const message = await chatService.saveMessage(req.body);
+    const message = await chatService.saveMessage({
+      matchId: req.body.matchId,
+      message: req.body.message,
+      userId: req.user.sub,
+    });
     res.json({ success: true, data: message });
   } catch (error) {
     console.error("Error saving chat message:", error);

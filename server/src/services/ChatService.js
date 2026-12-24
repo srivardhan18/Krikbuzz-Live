@@ -8,11 +8,22 @@ class ChatService {
   }
 
   async saveMessage(data) {
+    const text = typeof data.message === "string" ? data.message.trim() : "";
+    if (!text || text.length > 500) {
+      throw new Error("Chat messages must contain between 1 and 500 characters");
+    }
+    const user = await this.db.query(
+      "SELECT name FROM users WHERE id = $1",
+      [data.userId]
+    );
+    if (!user.rows[0]) {
+      throw new Error("Chat user not found");
+    }
     const result = await this.db.query(
       `INSERT INTO chat_messages (match_id, user_id, username, message, created_at)
        VALUES ($1, $2, $3, $4, NOW())
        RETURNING *`,
-      [data.matchId, data.userId, data.username, data.message]
+      [data.matchId, data.userId, user.rows[0].name, text]
     );
     return result.rows[0];
   }

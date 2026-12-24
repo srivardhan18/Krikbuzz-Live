@@ -1,5 +1,7 @@
 const express = require("express");
 const MatchService = require("../services/MatchService");
+const { CricketDataError } = require("../services/CricketDataService");
+const { mapMatch } = require("../utils/serializers");
 
 const router = express.Router();
 const matchService = new MatchService();
@@ -9,7 +11,9 @@ router.get("/", async (req, res) => {
     const status = req.query.status;
     let matches;
 
-    if (status) {
+    if (status === "in_progress") {
+      matches = await matchService.getLiveMatches();
+    } else if (status) {
       const result = await matchService.db.query(
         "SELECT * FROM matches WHERE status = $1 ORDER BY start_time",
         [status]
@@ -22,8 +26,16 @@ router.get("/", async (req, res) => {
       matches = result.rows;
     }
 
-    res.json({ success: true, data: matches });
+    const response = { success: true, data: matches.map(mapMatch) };
+    if (status === "in_progress") {
+      response.liveFeedConfigured = Boolean(process.env.CRICKETDATA_API_KEY?.trim());
+    }
+    res.json(response);
   } catch (error) {
+    if (error instanceof CricketDataError) {
+      console.error("CricketData live match request failed:", error.message);
+      return res.status(error.statusCode).json({ success: false, error: error.message });
+    }
     console.error("Error fetching matches:", error);
     res.status(500).json({ success: false, error: "Failed to fetch matches" });
   }

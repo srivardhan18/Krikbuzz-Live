@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowUpRight, ArrowDownLeft, Trophy, Users } from "lucide-react";
-import type { Match } from "@/types";
+import { Trophy } from "lucide-react";
+import type { Batsman, Bowler, Match } from "@/types";
 
 interface ScoreboardProps {
   match: Match;
@@ -45,7 +45,7 @@ export default function Scoreboard({ match }: ScoreboardProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {(scorecard.batsmen || []).map((b: any, i: number) => (
+                    {scorecard.batsmen?.length ? scorecard.batsmen.map((b: Batsman, i: number) => (
                       <tr
                         key={i}
                         className={`border-b border-gray-100 ${
@@ -70,7 +70,9 @@ export default function Scoreboard({ match }: ScoreboardProps) {
                           </span>
                         </td>
                       </tr>
-                    ))}
+                    )) : (
+                      <tr><td colSpan={7} className="py-3 text-center text-sm text-gray-500">Detailed batting data isn’t available from this feed.</td></tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -94,7 +96,7 @@ export default function Scoreboard({ match }: ScoreboardProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {(scorecard.bowlers || []).map((bowler: any, i: number) => (
+                    {scorecard.bowlers?.length ? scorecard.bowlers.map((bowler: Bowler, i: number) => (
                       <tr key={i} className="border-b border-gray-100">
                         <td className="py-2 font-medium text-cricket-dark">
                           {bowler.name}
@@ -105,7 +107,9 @@ export default function Scoreboard({ match }: ScoreboardProps) {
                         <td className="py-2 text-right font-bold">{bowler.wickets}</td>
                         <td className="py-2 text-right">{bowler.economy.toFixed(2)}</td>
                       </tr>
-                    ))}
+                    )) : (
+                      <tr><td colSpan={6} className="py-3 text-center text-sm text-gray-500">Detailed bowling data isn’t available from this feed.</td></tr>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -119,31 +123,31 @@ export default function Scoreboard({ match }: ScoreboardProps) {
               <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                 <div className="text-center">
                   <div className="text-xs font-bold text-cricket-dark">
-                    {scorecard.extras?.wides}
+                    {scorecard.extras?.wides ?? "—"}
                   </div>
                   <div className="text-[10px] text-gray-500 uppercase">Wides</div>
                 </div>
                 <div className="text-center">
                   <div className="text-xs font-bold text-cricket-dark">
-                    {scorecard.extras?.noBalls}
+                    {scorecard.extras?.noBalls ?? "—"}
                   </div>
                   <div className="text-[10px] text-gray-500 uppercase">No Balls</div>
                 </div>
                 <div className="text-center">
                   <div className="text-xs font-bold text-cricket-dark">
-                    {scorecard.extras?.byes}
+                    {scorecard.extras?.byes ?? "—"}
                   </div>
                   <div className="text-[10px] text-gray-500 uppercase">Byes</div>
                 </div>
                 <div className="text-center">
                   <div className="text-xs font-bold text-cricket-dark">
-                    {scorecard.extras?.legByes}
+                    {scorecard.extras?.legByes ?? "—"}
                   </div>
                   <div className="text-[10px] text-gray-500 uppercase">Leg Byes</div>
                 </div>
                 <div className="text-center">
                   <div className="text-xs font-bold text-cricket-dark">
-                    {scorecard.extras?.penaltyRuns}
+                    {scorecard.extras?.penaltyRuns ?? "—"}
                   </div>
                   <div className="text-[10px] text-gray-500 uppercase">Penalty</div>
                 </div>

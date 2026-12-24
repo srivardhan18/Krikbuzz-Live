@@ -1,33 +1,32 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { MessageCircle, Sparkles, Clock, Play } from "lucide-react";
-import { API_URL } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { Clock, MessageCircle } from "lucide-react";
+import type { CommentaryEntry } from "@/types";
+import { requestJson } from "@/lib/api";
 
 interface CommentaryFeedProps {
   matchId: string;
 }
 
 export default function CommentaryFeed({ matchId }: CommentaryFeedProps) {
-  const [commentary, setCommentary] = useState<Array<any>>([]);
+  const [commentary, setCommentary] = useState<CommentaryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [error, setError] = useState("");
 
-  const commentaryRef = React.useRef<HTMLDivElement>(null);
+  const commentaryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const fetchCommentary = async () => {
       try {
-        setLoading(true);
-        const res = await fetch(
-          `${API_URL}/api/matches/${matchId}/commentary?limit=50`
+        const result = await requestJson<{ success: boolean; data: CommentaryEntry[] }>(
+          `/api/matches/${matchId}/commentary?limit=50`
         );
-        const data = await res.json();
-        if (data.success) {
-          setCommentary(data.data || []);
-        }
-      } catch (err) {
-        console.error("Failed to fetch commentary:", err);
+        setCommentary(result.data || []);
+        setError("");
+      } catch (fetchError) {
+        setError(fetchError instanceof Error ? fetchError.message : "Unable to load commentary");
       } finally {
         setLoading(false);
       }
@@ -54,7 +53,7 @@ export default function CommentaryFeed({ matchId }: CommentaryFeedProps) {
           </h2>
         </div>
         <div className="p-6 flex flex-col items-center justify-center text-gray-400">
-          <Clock className="w-8 h-8 mb-2 opacity-50 animate-spin" />
+          <Clock className="mb-2 h-8 w-8 animate-spin opacity-50" />
           <p className="text-sm">Bringing you live commentary...</p>
         </div>
       </div>
@@ -81,13 +80,13 @@ export default function CommentaryFeed({ matchId }: CommentaryFeedProps) {
         className="flex-1 overflow-y-auto p-4 space-y-3"
       >
         {commentary.length === 0 ? (
-          <div className="text-center text-gray-400 text-sm py-8">
-            No commentary yet. Stay tuned!
+          <div role={error ? "alert" : undefined} className={`py-8 text-center text-sm ${error ? "text-red-700" : "text-gray-400"}`}>
+            {error || "No commentary yet. Stay tuned!"}
           </div>
         ) : (
           commentary.map((entry, i) => (
             <div
-              key={i}
+              key={entry.id || `${entry.timecode}-${i}`}
               className={`commentary-bubble ${
                 entry.type === "prediction"
                   ? "bg-purple-50 border-purple-100"
